@@ -11,7 +11,7 @@
  *
  * 核心操作：
  *   add      —— 读文件算指纹、去重写 Blob、更新 index（含暂存删除）；
- *   status   —— HEAD / index / 工作区 三态比对，识别 6 类状态；
+ *   status   —— HEAD / 工作区 二态比对，识别增删改 3 类状态；
  *   checkout —— 由 C++ 内核直接把目标 Tree 还原到工作区，
  *              含「脏工作区安全检查」防止覆盖未提交修改，及旧文件清理。
  *
@@ -31,7 +31,7 @@
  */
 struct StatusItem {
     char path[256];
-    char state[32]; // "untracked", "modified", "deleted", "staged_add", "staged_mod", "staged_del"
+    char state[32]; // "untracked", "modified", "deleted"
 };
 
 bool repo_is_initialized(const char* repoRoot);
@@ -45,18 +45,6 @@ bool repo_set_head_branch(const char* repoRoot, const char* branchName);
 bool repo_set_head_detached(const char* repoRoot, const char* commitId);
 bool repo_read_branch(const char* repoRoot, const char* branchName, char outCommitId[33]);
 bool repo_write_branch(const char* repoRoot, const char* branchName, const char* commitId);
-
-/**
- * @brief 读写 .minigit/index 暂存区文件（映射关系：相对路径 -> blobHash）
- */
-bool repo_load_index(const char* repoRoot, HashTable* outIndexTable);
-bool repo_save_index(const char* repoRoot, const HashTable* indexTable);
-
-/**
- * @brief 将文件改动或删除暂存到 index（支持 add . 或单文件路径）
- */
-bool repo_add(const char* repoRoot, const char* targetPath, int* outAddedCount,
-              int* outRemovedCount, int* outDedupHits, Str* errMsg);
 
 /**
  * @brief 从任意 Commit ID 读出其根树哈希并展开为路径哈希表

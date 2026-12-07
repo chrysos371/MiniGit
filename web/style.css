@@ -162,7 +162,8 @@ input, select {
 .tab-body { flex: 1; display: flex; min-height: 0; }
 #codeEditor {
   width: 100%;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   background: #0c1015;
   color: var(--text);
   border: none;
@@ -209,3 +210,11 @@ input, select {
 #dagSvg { width: 100%; min-height: 100%; display: block; }
 
 .muted { color: var(--muted); font-weight: 400; font-size: 12px; }
+
+/* 提交历史列表 */
+.history-panel { flex: 1; }
+.commit-list { list-style: none; overflow-y: auto; padding: 6px; }
+.commit-item { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #222c38; font-family: Consolas, monospace; font-size: 13px; }
+.commit-item.head { background: #172f4a; }
+.commit-id { color: #79c0ff; }
+.commit-msg { flex: 1; color: var(--text); }

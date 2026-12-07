@@ -127,193 +127,6 @@ bool repo_set_head_detached(const char* repoRoot, const char* commitId) {
     return write_entire_file(headPath, buf, strlen(buf));
 }
 
-bool repo_load_index(const char* repoRoot, HashTable* outIndexTable) {
-    char idxPath[512];
-    snprintf(idxPath, sizeof(idxPath), "%s/.minigit/index", repoRoot);
-    Str raw;
-    str_init(&raw);
-    if (!read_entire_file(idxPath, &raw)) {
-        str_free(&raw);
-        return true; // 暂存区尚未创建视为空表
-    }
-
-    char* p = raw.data;
-    char* end = raw.data + raw.len;
-    while (p < end) {
-        char* nl = (char*)memchr(p, '\n', (size_t)(end - p));
-        size_t lineLen = nl ? (size_t)(nl - p) : (size_t)(end - p);
-        if (lineLen > 0 && p[lineLen - 1] == '\r') lineLen--;
-        if (lineLen > 0) {
-            char line[512];
-            size_t copyN = lineLen < sizeof(line) - 1 ? lineLen : sizeof(line) - 1;
-            memcpy(line, p, copyN);
-            line[copyN] = '\0';
-
-            char pathStr[256] = {0};
-            char hashStr[64] = {0};
-            size_t sz = 0;
-            if (sscanf(line, "%255[^\t]\t%63s\t%zu", pathStr, hashStr, &sz) >= 2) {
-                ht_put(outIndexTable, pathStr, HASH_PATH_MAPPING, hashStr, sz, NULL);
-            }
-        }
-        p = nl ? (nl + 1) : end;
-    }
-
-    str_free(&raw);
-    return true;
-}
-
-static int cmp_str_ptr(const void* a, const void* b) {
-    const char* sa = *(const char**)a;
-    const char* sb = *(const char**)b;
-    return strcmp(sa, sb);
-}
-
-bool repo_save_index(const char* repoRoot, const HashTable* indexTable) {
-    char idxPath[512];
-    snprintf(idxPath, sizeof(idxPath), "%s/.minigit/index", repoRoot);
-
-    int n = indexTable->itemCount;
-    const char** keys = (n > 0) ? (const char**)malloc(sizeof(const char*) * (size_t)n) : NULL;
-    int k = 0;
-    for (int i = 0; i < indexTable->bucketCount; ++i) {
-        HashEntry* cur = indexTable->buckets[i];
-        while (cur) {
-            if (k < n) keys[k++] = cur->key;
-            cur = cur->next;
-        }
-    }
-    if (k > 1) qsort(keys, (size_t)k, sizeof(const char*), cmp_str_ptr);
-
-    Str out;
-    str_init(&out);
-    for (int i = 0; i < k; ++i) {
-        HashEntry* e = ht_find(indexTable, keys[i]);
-        if (e) {
-            char line[512];
-            snprintf(line, sizeof(line), "%s\t%s\t%zu\n", e->key, e->value, e->sizeVal);
-            str_append(&out, line);
-        }
-    }
-    if (keys) free(keys);
-
-    bool ok = write_entire_file(idxPath, out.data, out.len);
-    str_free(&out);
-    return ok;
-}
-
-bool repo_add(const char* repoRoot, const char* targetPath, int* outAddedCount,
-              int* outRemovedCount, int* outDedupHits, Str* errMsg) {
-    if (outAddedCount) *outAddedCount = 0;
-    if (outRemovedCount) *outRemovedCount = 0;
-    if (outDedupHits) *outDedupHits = 0;
-
-    HashTable objTable;
-    ht_init(&objTable, 1009);
-    scan_objects_into_table(repoRoot, &objTable, NULL, NULL, NULL);
-
-    HashTable indexTable;
-    ht_init(&indexTable, 1009);
-    repo_load_index(repoRoot, &indexTable);
-
-    if (strcmp(targetPath, ".") == 0) {
-        // 1. 扫描当前工作区全部 ASCII 合规文件并写入 Blob
-        StrVec workFiles;
-        strvec_init(&workFiles);
-        collect_workspace_files(repoRoot, "", &workFiles);
-
-        HashTable workSet;
-        ht_init(&workSet, 1009);
-
-        for (int i = 0; i < workFiles.count; ++i) {
-            const char* rel = workFiles.items[i].data;
-            ht_put(&workSet, rel, HASH_PATH_MAPPING, "", 0, NULL);
-
-            char full[512];
-            snprintf(full, sizeof(full), "%s/%s", repoRoot, rel);
-            Str bytes;
-            str_init(&bytes);
-            if (read_entire_file(full, &bytes)) {
-                char blobHash[33];
-                bool dedup = false;
-                if (object_write_blob(repoRoot, &objTable, bytes.data, bytes.len, blobHash, &dedup)) {
-                    if (dedup && outDedupHits) (*outDedupHits)++;
-                    HashEntry* prev = ht_find(&indexTable, rel);
-                    if (!prev || strcmp(prev->value, blobHash) != 0) {
-                        if (outAddedCount) (*outAddedCount)++;
-                    }
-                    ht_put(&indexTable, rel, HASH_PATH_MAPPING, blobHash, bytes.len, NULL);
-                }
-            }
-            str_free(&bytes);
-        }
-
-        // 2. 检测在工作区已被删除的文件，从暂存区中移除
-        StrVec toDelete;
-        strvec_init(&toDelete);
-        for (int b = 0; b < indexTable.bucketCount; ++b) {
-            HashEntry* cur = indexTable.buckets[b];
-            while (cur) {
-                if (!ht_find(&workSet, cur->key)) {
-                    strvec_push(&toDelete, cur->key);
-                }
-                cur = cur->next;
-            }
-        }
-        for (int i = 0; i < toDelete.count; ++i) {
-            ht_remove(&indexTable, toDelete.items[i].data);
-            if (outRemovedCount) (*outRemovedCount)++;
-        }
-
-        strvec_free(&toDelete);
-        ht_free(&workSet);
-        strvec_free(&workFiles);
-    } else {
-        char rel[256];
-        normalize_rel_path(targetPath, rel, sizeof(rel));
-        if (!is_valid_ascii_rel_path(rel)) {
-            if (errMsg) str_set(errMsg, "Invalid path: only ASCII without spaces/tabs allowed");
-            ht_free(&indexTable);
-            ht_free(&objTable);
-            return false;
-        }
-        char full[512];
-        snprintf(full, sizeof(full), "%s/%s", repoRoot, rel);
-        if (path_exists(full) && !is_directory(full)) {
-            Str bytes;
-            str_init(&bytes);
-            if (!read_entire_file(full, &bytes)) {
-                if (errMsg) str_set(errMsg, "Failed to read file");
-                str_free(&bytes);
-                ht_free(&indexTable);
-                ht_free(&objTable);
-                return false;
-            }
-            char blobHash[33];
-            bool dedup = false;
-            object_write_blob(repoRoot, &objTable, bytes.data, bytes.len, blobHash, &dedup);
-            if (dedup && outDedupHits) (*outDedupHits)++;
-            ht_put(&indexTable, rel, HASH_PATH_MAPPING, blobHash, bytes.len, NULL);
-            if (outAddedCount) (*outAddedCount)++;
-            str_free(&bytes);
-        } else if (ht_find(&indexTable, rel)) {
-            // 文件已从磁盘删除，暂存删除动作
-            ht_remove(&indexTable, rel);
-            if (outRemovedCount) (*outRemovedCount)++;
-        } else {
-            if (errMsg) str_set(errMsg, "Target file does not exist");
-            ht_free(&indexTable);
-            ht_free(&objTable);
-            return false;
-        }
-    }
-
-    bool saved = repo_save_index(repoRoot, &indexTable);
-    ht_free(&indexTable);
-    ht_free(&objTable);
-    return saved;
-}
-
 bool repo_load_commit_tree_map(const char* repoRoot, const char* commitId, HashTable* outMap) {
     if (!commitId || commitId[0] == '\0' || strcmp(commitId, "NONE") == 0) return true;
     char objPath[512];
@@ -346,15 +159,14 @@ void repo_collect_status(const char* repoRoot, StatusItem** outItems, int* outCo
     char brName[64], headCommit[33];
     repo_get_head(repoRoot, &isBr, brName, headCommit);
 
-    HashTable headMap, indexMap, workMap, allPaths;
+    HashTable headMap, workMap, allPaths;
     ht_init(&headMap, 1009);
-    ht_init(&indexMap, 1009);
     ht_init(&workMap, 1009);
     ht_init(&allPaths, 1009);
 
     repo_load_commit_tree_map(repoRoot, headCommit, &headMap);
-    repo_load_index(repoRoot, &indexMap);
 
+    // 扫描工作区，计算每个文件的内容哈希
     StrVec workFiles;
     strvec_init(&workFiles);
     collect_workspace_files(repoRoot, "", &workFiles);
@@ -375,45 +187,26 @@ void repo_collect_status(const char* repoRoot, StatusItem** outItems, int* outCo
     for (int b = 0; b < headMap.bucketCount; ++b) {
         for (HashEntry* e = headMap.buckets[b]; e; e = e->next) ht_put(&allPaths, e->key, 0, "", 0, NULL);
     }
-    for (int b = 0; b < indexMap.bucketCount; ++b) {
-        for (HashEntry* e = indexMap.buckets[b]; e; e = e->next) ht_put(&allPaths, e->key, 0, "", 0, NULL);
-    }
 
     int cap = allPaths.itemCount > 0 ? allPaths.itemCount * 2 : 8;
     StatusItem* list = (StatusItem*)calloc((size_t)cap, sizeof(StatusItem));
     int cnt = 0;
 
+    // HEAD 与工作区 二态比对：untracked / deleted / modified
     for (int b = 0; b < allPaths.bucketCount; ++b) {
         for (HashEntry* p = allPaths.buckets[b]; p; p = p->next) {
             HashEntry* hE = ht_find(&headMap, p->key);
-            HashEntry* iE = ht_find(&indexMap, p->key);
             HashEntry* wE = ht_find(&workMap, p->key);
 
-            // 检查暂存态变动 (HEAD vs Index)
-            if (!hE && iE) {
-                snprintf(list[cnt].path, 256, "%s", p->key);
-                snprintf(list[cnt].state, 32, "staged_add");
-                cnt++;
-            } else if (hE && !iE) {
-                snprintf(list[cnt].path, 256, "%s", p->key);
-                snprintf(list[cnt].state, 32, "staged_del");
-                cnt++;
-            } else if (hE && iE && strcmp(hE->value, iE->value) != 0) {
-                snprintf(list[cnt].path, 256, "%s", p->key);
-                snprintf(list[cnt].state, 32, "staged_mod");
-                cnt++;
-            }
-
-            // 检查工作区未暂存变动 (Index vs Work)
-            if (!iE && wE) {
+            if (!hE && wE) {
                 snprintf(list[cnt].path, 256, "%s", p->key);
                 snprintf(list[cnt].state, 32, "untracked");
                 cnt++;
-            } else if (iE && !wE) {
+            } else if (hE && !wE) {
                 snprintf(list[cnt].path, 256, "%s", p->key);
                 snprintf(list[cnt].state, 32, "deleted");
                 cnt++;
-            } else if (iE && wE && strcmp(iE->value, wE->value) != 0) {
+            } else if (hE && wE && strcmp(hE->value, wE->value) != 0) {
                 snprintf(list[cnt].path, 256, "%s", p->key);
                 snprintf(list[cnt].state, 32, "modified");
                 cnt++;
@@ -426,7 +219,6 @@ void repo_collect_status(const char* repoRoot, StatusItem** outItems, int* outCo
 
     strvec_free(&workFiles);
     ht_free(&headMap);
-    ht_free(&indexMap);
     ht_free(&workMap);
     ht_free(&allPaths);
 }
@@ -437,14 +229,12 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
     char curBranch[64], curCommit[33];
     repo_get_head(repoRoot, &isBr, curBranch, curCommit);
 
-    HashTable curMap, targetMap, indexMap;
+    HashTable curMap, targetMap;
     ht_init(&curMap, 1009);
     ht_init(&targetMap, 1009);
-    ht_init(&indexMap, 1009);
 
     repo_load_commit_tree_map(repoRoot, curCommit, &curMap);
     repo_load_commit_tree_map(repoRoot, targetCommitId, &targetMap);
-    repo_load_index(repoRoot, &indexMap);
 
     // 1. 脏工作区安全检查：防止覆盖用户未提交的本地修改
     for (int b = 0; b < targetMap.bucketCount; ++b) {
@@ -458,11 +248,9 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
                     char wHash[33];
                     compute_hash128(bytes.data, bytes.len, wHash);
                     HashEntry* cE = ht_find(&curMap, tE->key);
-                    HashEntry* iE = ht_find(&indexMap, tE->key);
-                    bool dirtyVsCur = (!cE && strcmp(wHash, tE->value) != 0) ||
-                                      (cE && strcmp(wHash, cE->value) != 0 && strcmp(wHash, tE->value) != 0);
-                    bool dirtyVsIdx = (iE && strcmp(wHash, iE->value) != 0 && strcmp(wHash, tE->value) != 0);
-                    if (dirtyVsCur || dirtyVsIdx) {
+                    bool dirty = (!cE && strcmp(wHash, tE->value) != 0) ||
+                                 (cE && strcmp(wHash, cE->value) != 0 && strcmp(wHash, tE->value) != 0);
+                    if (dirty) {
                         if (errMsg) {
                             str_set(errMsg, "Checkout aborted: local uncommitted changes would be overwritten in ");
                             str_append(errMsg, tE->key);
@@ -470,7 +258,6 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
                         str_free(&bytes);
                         ht_free(&curMap);
                         ht_free(&targetMap);
-                        ht_free(&indexMap);
                         return false;
                     }
                 }
@@ -479,10 +266,10 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
         }
     }
 
-    // 1b. 补充脏检查：当前版本存在、目标版本已删除的文件，若被本地修改同样拦截（防止静默丢数据）
+    // 1b. 补充脏检查：当前版本存在、目标版本已删除的文件，若被本地修改同样拦截
     for (int b = 0; b < curMap.bucketCount; ++b) {
         for (HashEntry* cE = curMap.buckets[b]; cE; cE = cE->next) {
-            if (ht_find(&targetMap, cE->key)) continue;  // 目标版本仍有该文件，已由上面的检查覆盖
+            if (ht_find(&targetMap, cE->key)) continue;
             char full[512];
             snprintf(full, sizeof(full), "%s/%s", repoRoot, cE->key);
             if (path_exists(full)) {
@@ -499,7 +286,6 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
                         str_free(&bytes);
                         ht_free(&curMap);
                         ht_free(&targetMap);
-                        ht_free(&indexMap);
                         return false;
                     }
                 }
@@ -519,7 +305,7 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
         }
     }
 
-    // 3. 将目标版本树中的 Blob 还原写入工作区（由 C++ 核心完成文件操作）
+    // 3. 将目标版本树中的 Blob 还原写入工作区
     for (int b = 0; b < targetMap.bucketCount; ++b) {
         for (HashEntry* tE = targetMap.buckets[b]; tE; tE = tE->next) {
             Str blobBytes;
@@ -529,7 +315,6 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
                 str_free(&blobBytes);
                 ht_free(&curMap);
                 ht_free(&targetMap);
-                ht_free(&indexMap);
                 return false;
             }
             char full[512];
@@ -539,8 +324,7 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
         }
     }
 
-    // 4. 同步暂存区 index 与 HEAD 指针
-    repo_save_index(repoRoot, &targetMap);
+    // 4. 更新 HEAD 指针
     if (branchNameOrNull && branchNameOrNull[0] != '\0') {
         repo_set_head_branch(repoRoot, branchNameOrNull);
     } else if (targetCommitId && targetCommitId[0] != '\0') {
@@ -549,6 +333,5 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
 
     ht_free(&curMap);
     ht_free(&targetMap);
-    ht_free(&indexMap);
     return true;
 }
