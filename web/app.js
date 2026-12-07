@@ -151,11 +151,37 @@ function renderCommits(commits, head) {
   commits.forEach(c => {
     const li = document.createElement("li");
     li.className = "commit-item";
-    if (head && head.commit === c.id) li.classList.add("head");
-    li.innerHTML =
-      `<span class="commit-id">${c.id.slice(0, 8)}</span>` +
-      `<span class="commit-msg">${c.msg}</span>` +
-      `<span class="muted">${c.files} 文件</span>`;
+    const isHead = head && head.commit === c.id;
+    if (isHead) li.classList.add("head");
+
+    const idSpan = document.createElement("span");
+    idSpan.className = "commit-id";
+    idSpan.textContent = c.id.slice(0, 8);
+    li.appendChild(idSpan);
+
+    const msgSpan = document.createElement("span");
+    msgSpan.className = "commit-msg";
+    msgSpan.textContent = c.msg;
+    li.appendChild(msgSpan);
+
+    const filesSpan = document.createElement("span");
+    filesSpan.className = "muted";
+    filesSpan.textContent = `${c.files} 文件`;
+    li.appendChild(filesSpan);
+
+    // 非 HEAD 提交加「回退」按钮：checkout 到该版本
+    if (!isHead) {
+      const btn = document.createElement("button");
+      btn.className = "btn-xs";
+      btn.textContent = "回退";
+      btn.onclick = async () => {
+        const r = await apiGit(["checkout", c.id]);
+        showToast(r.ok ? `已回退到 ${c.id.slice(0, 8)}` : r.error, !r.ok);
+        await refreshAll();
+      };
+      li.appendChild(btn);
+    }
+
     ul.appendChild(li);
   });
 }
