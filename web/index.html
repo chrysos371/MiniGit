@@ -84,34 +84,19 @@
       </div>
     </section>
 
-    <!-- 右侧：Commit DAG SVG 泳道图 + 树快照透视 -->
+    <!-- 右侧：Commit DAG SVG 泳道图 -->
     <section class="right-pane">
       <div class="panel dag-panel">
         <div class="panel-header">
-          <span>Commit DAG 泳道分支图 (点击节点查看快照树与 Checkout)</span>
+          <span>Commit DAG 泳道分支图</span>
           <span id="dagMeta" class="muted">0 commits</span>
         </div>
         <div id="dagContainer" class="dag-container">
           <svg id="dagSvg"></svg>
         </div>
       </div>
-
-      <div class="panel inspector-panel">
-        <div class="panel-header">
-          <span>Merkle 快照树透视 (<span id="selectedCommitLabel">HEAD</span>)</span>
-          <button id="btnCheckoutSelected" class="btn-xs hidden">Checkout 此节点</button>
-        </div>
-        <div id="treeEntries" class="tree-entries"></div>
-      </div>
     </section>
   </main>
-
-  <footer class="stats-bar">
-    <div class="stat-item">逻辑引用文件总数: <strong id="statLogical">0</strong></div>
-    <div class="stat-item">磁盘唯一 Blob 数: <strong id="statBlobs">0</strong></div>
-    <div class="stat-item">内容去重节省空间: <strong id="statDedup">0%</strong></div>
-    <div class="stat-item">哈希表桶数 / 碰撞次数: <strong id="statHash">1009 / 0</strong></div>
-  </footer>
 
   <script src="/app.js"></script>
 </body>

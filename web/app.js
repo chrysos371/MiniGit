@@ -9,10 +9,9 @@
  *   - 所有 git 命令都走 `apiGit(["command", ...args])` → POST /api/git；
  *   - 文件的读/写/删走 /api/file（GET/POST/DELETE）。
  *
- * 页面布局（对应 index.html 的三栏 + 底部面板）：
+ * 页面布局（对应 index.html 的左右两栏）：
  *   左：文件列表 + 代码编辑器（可切换「编辑 / Diff」两个标签页）
- *   右：SVG Commit DAG 泳道图（点击节点可查看该提交的文件树）
- *   底：数据结构去重透视面板（逻辑文件数 / 唯一 Blob / 去重率 / 哈希桶冲突）
+ *   右：SVG Commit DAG 泳道图
  *
  * 全局状态 `state` 只缓存「当前选中文件」和「最新一次 inspect 结果」，
  * 每次操作后统一调 refreshAll() 从后端重新拉取，保证界面与磁盘一致。
@@ -25,9 +24,7 @@ const LANE_COLORS = ["#58a6ff", "#3fb950", "#d29922", "#f778ba", "#a371f7", "#ff
 let state = {
   files: [],           // 工作区文件相对路径列表
   currentFile: "",     // 当前在编辑器里打开的文件
-  inspect: null,       // 最近一次 inspect 的完整返回（含 head/stats/dag/status）
-  selectedCommit: "",  // 用户在 DAG 上点选的提交 id
-  lastConflicts: []    // 最近一次合并的冲突列表（预留，实际由 renderConflicts 直接渲染）
+  inspect: null        // 最近一次 inspect 的完整返回（含 head/status/dag）
 };
 
 /**
@@ -73,13 +70,9 @@ async function refreshAll() {
   if (inspectRes.ok) {
     // 仓库已初始化：正常渲染
     state.inspect = inspectRes;
-    renderHeaderAndStats(inspectRes);
+    renderHeader(inspectRes);
     renderDAG(inspectRes.dag || [], inspectRes.head);
     renderFileList(state.files, inspectRes.status || []);
-    // 首次加载时，自动选中 HEAD 指向的提交展示其文件树
-    if (!state.selectedCommit && inspectRes.head.commit) {
-      loadCommitTree(inspectRes.head.commit);
-    }
   } else {
     // 仓库未初始化：显示引导文案，清空 DAG
     document.getElementById("headBadge").textContent = "HEAD: 未初始化 (点击 Init)";
@@ -94,10 +87,10 @@ async function refreshAll() {
 }
 
 /**
- * 渲染顶部 HEAD 徽章、分支下拉框、底部去重统计面板。
+ * 渲染顶部 HEAD 徽章与分支下拉框。
  * @param {object} data inspect 的完整返回
  */
-function renderHeaderAndStats(data) {
+function renderHeader(data) {
   const h = data.head;
   // HEAD 徽章：区分「正常分支」和「游离 HEAD」，并标注是否处于合并冲突中
   const label = h.is_branch
@@ -116,13 +109,6 @@ function renderHeaderAndStats(data) {
     sel.appendChild(opt);
   });
   if (prevVal) sel.value = prevVal;
-
-  // 底部数据结构透视面板：逻辑文件数 / 唯一 Blob / 去重率 / 哈希桶与冲突
-  const s = data.stats;
-  document.getElementById("statLogical").textContent = s.total_logical_files;
-  document.getElementById("statBlobs").textContent = s.unique_blobs_stored;
-  document.getElementById("statDedup").textContent = `${s.dedup_saved_percent}%`;
-  document.getElementById("statHash").textContent = `${s.hash_buckets} / ${s.hash_collisions}`;
 
   // 不在合并冲突中时，隐藏冲突消解面板
   if (!h.merging) {
@@ -280,14 +266,12 @@ function renderDAG(dag, head) {
     const pos = posMap[c.id];
     const color = LANE_COLORS[c.lane % LANE_COLORS.length];
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    g.style.cursor = "pointer";
-    g.onclick = () => loadCommitTree(c.id);   // 点节点 => 下方显示该提交文件树
 
-    // 圆点：HEAD 提交画白色描边加粗，选中的提交半径放大
+    // 圆点：HEAD 提交画白色描边加粗
     const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
     circle.setAttribute("cx", pos.x);
     circle.setAttribute("cy", pos.y);
-    circle.setAttribute("r", state.selectedCommit === c.id ? "9" : "7");
+    circle.setAttribute("r", "7");
     circle.setAttribute("fill", color);
     circle.setAttribute("stroke", head && head.commit === c.id ? "#ffffff" : "#0c1015");
     circle.setAttribute("stroke-width", head && head.commit === c.id ? "3" : "2");
@@ -306,32 +290,6 @@ function renderDAG(dag, head) {
 
     svg.appendChild(g);
   });
-}
-
-/**
- * 点选某个提交后，展示该提交快照里的文件树（左下角面板）。
- * @param {string} commitId 提交 id（32 位十六进制）
- */
-async function loadCommitTree(commitId) {
-  state.selectedCommit = commitId;
-  document.getElementById("selectedCommitLabel").textContent = commitId.slice(0, 8);
-  document.getElementById("btnCheckoutSelected").classList.remove("hidden");  // 显示「切换到该提交」按钮
-
-  const res = await apiGit(["tree", commitId]);
-  const box = document.getElementById("treeEntries");
-  box.innerHTML = "";
-  if (!res.ok) {
-    box.textContent = res.error;
-    return;
-  }
-  (res.entries || []).forEach(e => {
-    const row = document.createElement("div");
-    row.className = "tree-row";
-    row.innerHTML = `<span>${e.path}</span><span class="muted">${e.hash.slice(0, 12)} (${e.size} B)</span>`;
-    box.appendChild(row);
-  });
-  // 重绘 DAG，让选中的节点高亮（半径变大）
-  if (state.inspect) renderDAG(state.inspect.dag || [], state.inspect.head);
 }
 
 /**
@@ -445,14 +403,6 @@ document.getElementById("btnCheckout").onclick = async () => {
   if (!target) return;
   const r = await apiGit(["checkout", target]);
   showToast(r.ok ? `已切换至 ${target}` : r.error, !r.ok);
-  await refreshAll();
-};
-
-// 切换到在 DAG 上点选的提交（游离 HEAD）
-document.getElementById("btnCheckoutSelected").onclick = async () => {
-  if (!state.selectedCommit) return;
-  const r = await apiGit(["checkout", state.selectedCommit]);
-  showToast(r.ok ? `已切换至提交 ${state.selectedCommit.slice(0, 8)}` : r.error, !r.ok);
   await refreshAll();
 };
 

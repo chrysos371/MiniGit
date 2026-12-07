@@ -5,8 +5,7 @@
  * 实现要点：
  *   - ht_index：对 key 做 FNV-1a(64) 再对桶长取模定位桶下标；
  *   - ht_put：键已存在则原地覆盖 value/size/payload 并返回 false（不新增）；
- *             否则新节点头插法挂到桶链，且「桶原本非空」时 collisionCount++，
- *             用于记录发生桶内碰撞的累计次数（前端透视面板展示）；
+ *             否则新节点头插法挂到桶链；
  *   - ht_remove：摘链并释放 key 与节点；payload 为外部对象指针，不在本层释放。
  *   - 平均查找 O(1)，最坏（全碰撞）退化为 O(n)。
  * ============================================================================
@@ -24,7 +23,6 @@ static int ht_index(const HashTable* ht, const char* key) {
 void ht_init(HashTable* ht, int bucketCount) {
     ht->bucketCount = (bucketCount > 0) ? bucketCount : 1009;
     ht->itemCount = 0;
-    ht->collisionCount = 0;
     ht->buckets = (HashEntry**)calloc((size_t)ht->bucketCount, sizeof(HashEntry*));
 }
 
@@ -43,7 +41,6 @@ void ht_free(HashTable* ht) {
     ht->buckets = NULL;
     ht->bucketCount = 0;
     ht->itemCount = 0;
-    ht->collisionCount = 0;
 }
 
 HashEntry* ht_find(const HashTable* ht, const char* key) {
@@ -79,10 +76,6 @@ bool ht_put(HashTable* ht, const char* key, int type, const char* value, size_t 
         cur = cur->next;
     }
 
-    // 桶非空时记录一次哈希碰撞
-    if (ht->buckets[idx] != NULL) {
-        ht->collisionCount++;
-    }
 
     HashEntry* node = (HashEntry*)calloc(1, sizeof(HashEntry));
     size_t klen = strlen(key);

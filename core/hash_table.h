@@ -13,7 +13,6 @@
  *   - 哈希函数：FNV-1a（64 位）对键取模桶长（桶长取质数 1009 降低聚集）；
  *   - 冲突处理：链地址法（头插法挂单链表），平均查找 O(1)；
  *   - 键为动态分配的 char*，同时兼容定长哈希键与变长路径键；
- *   - collisionCount 记录「插入时发生桶内碰撞」的累计次数，供前端透视面板展示。
  * ============================================================================
  */
 #ifndef MINIGIT_HASH_TABLE_H
@@ -51,7 +50,6 @@ struct HashTable {
     HashEntry** buckets; // 桶数组
     int bucketCount;     // 桶容量（建议质数，如 1009）
     int itemCount;       // 当前存储元素个数
-    int collisionCount;  // 插入时发生桶内碰撞的累计次数（用于底层透视面板）
 };
 
 void ht_init(HashTable* ht, int bucketCount);

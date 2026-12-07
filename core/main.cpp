@@ -59,28 +59,16 @@ static void append_inspect_json(const char* repoRoot, Str* out) {
     snprintf(mhPath, sizeof(mhPath), "%s/.minigit/MERGE_HEAD", repoRoot);
     bool isMerging = path_exists(mhPath);
 
-    HashTable objTable;
-    ht_init(&objTable, 1009);
-    int blobCnt = 0, treeCnt = 0, commitCnt = 0;
-    scan_objects_into_table(repoRoot, &objTable, &blobCnt, &treeCnt, &commitCnt);
-
     CommitDAG dag;
     dag_init(&dag);
     dag_load(repoRoot, &dag);
     dag_compute_layout(&dag);
 
-    long long totalLogicalFiles = 0;
-    for (int i = 0; i < dag.commitCount; ++i) {
-        totalLogicalFiles += dag.ordered[i]->logicalFileCount;
-    }
-    double dedupPct = 0.0;
-    if (totalLogicalFiles > 0 && totalLogicalFiles >= blobCnt) {
-        dedupPct = ((double)(totalLogicalFiles - blobCnt) / (double)totalLogicalFiles) * 100.0;
-    }
-
     StatusItem* stItems = NULL;
     int stCnt = 0;
     repo_collect_status(repoRoot, &stItems, &stCnt);
+
+    char buf[256];
 
     // 1. head 信息
     str_append(out, "{\"ok\":true,\"head\":{\"is_branch\":");
@@ -93,17 +81,7 @@ static void append_inspect_json(const char* repoRoot, Str* out) {
     str_append(out, isMerging ? "true" : "false");
     str_append(out, "}");
 
-    // 2. 底层数据结构透视统计
-    char buf[256];
-    snprintf(buf, sizeof(buf),
-             ",\"stats\":{\"total_logical_files\":%lld,\"unique_blobs_stored\":%d,"
-             "\"unique_trees_stored\":%d,\"commit_count\":%d,\"dedup_saved_percent\":%.1f,"
-             "\"hash_buckets\":%d,\"hash_collisions\":%d}",
-             totalLogicalFiles, blobCnt, treeCnt, commitCnt, dedupPct,
-             objTable.bucketCount, objTable.collisionCount);
-    str_append(out, buf);
-
-    // 3. 分支列表
+    // 2. 分支列表
     str_append(out, ",\"branches\":[");
     bool firstBr = true;
     for (BranchRef* b = dag.branches; b; b = b->next) {
@@ -164,12 +142,11 @@ static void append_inspect_json(const char* repoRoot, Str* out) {
 
     free(stItems);
     dag_free(&dag);
-    ht_free(&objTable);
 }
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        return print_error_json("Usage: minigit <init|add|commit|status|diff|branch|checkout|merge|inspect|tree> [--repo path] [--json]");
+        return print_error_json("Usage: minigit <init|add|commit|status|diff|branch|checkout|merge|inspect> [--repo path] [--json]");
     }
 
     const char* cmd = argv[1];
@@ -409,35 +386,6 @@ int main(int argc, char** argv) {
                 str_append(&out, "]}\n");
                 merge_summary_free(&ms);
             }
-        } else if (strcmp(cmd, "tree") == 0) {
-            const char* cid = (argc >= 3 && argv[2][0] != '-') ? argv[2] : NULL;
-            char targetCid[33] = {0};
-            if (cid && strlen(cid) == 32) {
-                snprintf(targetCid, 33, "%s", cid);
-            } else {
-                bool isBr = false; char br[64];
-                repo_get_head(repoRoot, &isBr, br, targetCid);
-            }
-            HashTable fm;
-            ht_init(&fm, 503);
-            repo_load_commit_tree_map(repoRoot, targetCid, &fm);
-            str_append(&out, "{\"ok\":true,\"commit\":\"");
-            json_append_escaped(&out, targetCid);
-            str_append(&out, "\",\"entries\":[");
-            bool first = true;
-            for (int b = 0; b < fm.bucketCount; ++b) {
-                for (HashEntry* e = fm.buckets[b]; e; e = e->next) {
-                    if (!first) str_append(&out, ",");
-                    first = false;
-                    char szBuf[64];
-                    snprintf(szBuf, sizeof(szBuf), "%zu", e->sizeVal);
-                    str_append(&out, "{\"path\":\""); json_append_escaped(&out, e->key);
-                    str_append(&out, "\",\"hash\":\""); json_append_escaped(&out, e->value);
-                    str_append(&out, "\",\"size\":"); str_append(&out, szBuf); str_append(&out, "}");
-                }
-            }
-            str_append(&out, "]}\n");
-            ht_free(&fm);
         } else {
             int r = print_error_json("Unknown command");
             str_free(&errMsg); str_free(&out);

@@ -204,22 +204,8 @@ input, select {
   white-space: pre-wrap;
 }
 
-.dag-panel { flex: 1.4; }
+.dag-panel { flex: 1; }
 .dag-container { flex: 1; overflow: auto; background: #0c1015; }
 #dagSvg { width: 100%; min-height: 100%; display: block; }
 
-.inspector-panel { flex: 0.7; }
-.tree-entries { padding: 8px 12px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; }
-.tree-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #222c38; }
-
-.stats-bar {
-  display: flex;
-  gap: 24px;
-  padding: 8px 16px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--muted);
-}
-.stats-bar strong { color: #79c0ff; }
 .muted { color: var(--muted); font-weight: 400; font-size: 12px; }
