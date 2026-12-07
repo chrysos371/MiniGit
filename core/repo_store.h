@@ -40,10 +40,10 @@ bool repo_init(const char* repoRoot, Str* errMsg);
 /**
  * @brief 读取当前 HEAD（符号引用指向分支，或游离 Commit ID）
  */
-bool repo_get_head(const char* repoRoot, bool* outIsBranch, char outBranchName[64], char outCommitId[33]);
+bool repo_get_head(const char* repoRoot, bool* outIsBranch, char outBranchName[64], char outCommitId[17]);
 bool repo_set_head_branch(const char* repoRoot, const char* branchName);
 bool repo_set_head_detached(const char* repoRoot, const char* commitId);
-bool repo_read_branch(const char* repoRoot, const char* branchName, char outCommitId[33]);
+bool repo_read_branch(const char* repoRoot, const char* branchName, char outCommitId[17]);
 bool repo_write_branch(const char* repoRoot, const char* branchName, const char* commitId);
 
 /**

@@ -22,9 +22,9 @@
  * @brief 提交节点（线性历史，只有一个父提交）
  */
 struct CommitNode {
-    char id[33];             // Commit 自身哈希
-    char treeHash[33];       // 根 Merkle Tree 哈希
-    char parent1[33];        // 父提交哈希（无则为空）
+    char id[17];             // Commit 自身哈希
+    char treeHash[17];       // 根 Merkle Tree 哈希
+    char parent1[17];        // 父提交哈希（无则为空）
     long long timestamp;     // Unix 时间戳
     char message[256];       // 提交说明
     int fileCount;           // 本次提交包含的文件数量
@@ -37,7 +37,7 @@ struct CommitNode {
  */
 struct BranchRef {
     char name[64];
-    char commitId[33];
+    char commitId[17];
     BranchRef* next;
 };
 
@@ -63,7 +63,7 @@ bool dag_load(const char* repoRoot, CommitDAG* dag);
  * @brief 扫描工作区生成 Merkle 树与新 Commit 对象，并前移分支指针
  */
 bool dag_create_commit(const char* repoRoot, const char* message,
-                       char outCommitId[33], char outTreeHash[33], Str* errMsg);
+                       char outCommitId[17], char outTreeHash[17], Str* errMsg);
 
 /**
  * @brief 创建新分支（指向当前 HEAD Commit）

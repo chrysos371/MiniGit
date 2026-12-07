@@ -87,8 +87,8 @@ void tree_insert_file(TreeNode* root, const char* relPath, const char* blobHash,
 }
 
 bool object_write_blob(const char* repoRoot, HashTable* objTable, const char* content, size_t len,
-                       char outHash[33], bool* outDedupHit) {
-    compute_hash128(content ? content : "", len, outHash);
+                       char outHash[17], bool* outDedupHit) {
+    compute_hash64(content ? content : "", len, outHash);
 
     char objPath[512];
     snprintf(objPath, sizeof(objPath), "%s/.minigit/objects/%s", repoRoot, outHash);
@@ -168,7 +168,7 @@ bool tree_compute_and_save(const char* repoRoot, HashTable* objTable, TreeNode* 
         child = child->nextSibling;
     }
 
-    compute_hash128(treeBody.data, treeBody.len, node->hash);
+    compute_hash64(treeBody.data, treeBody.len, node->hash);
 
     char objPath[512];
     snprintf(objPath, sizeof(objPath), "%s/.minigit/objects/%s", repoRoot, node->hash);
@@ -265,7 +265,7 @@ void tree_flatten_to_map(const TreeNode* node, const char* prefix, HashTable* ou
 
 static void classify_and_insert_object(const char* objDir, const char* fileName, HashTable* objTable,
                                        int* outBlobCount, int* outTreeCount, int* outCommitCount) {
-    if (strlen(fileName) != 32) return;
+    if (strlen(fileName) != 16) return;
     char full[512];
     snprintf(full, sizeof(full), "%s/%s", objDir, fileName);
     FILE* fp = fopen(full, "rb");

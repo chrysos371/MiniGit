@@ -107,7 +107,7 @@ static void load_branches(const char* repoRoot, CommitDAG* dag) {
     if (handle == -1) return;
     do {
         if (fd.attrib & _A_SUBDIR) continue;
-        char cid[33] = {0};
+        char cid[17] = {0};
         repo_read_branch(repoRoot, fd.name, cid);
         BranchRef* br = (BranchRef*)calloc(1, sizeof(BranchRef));
         snprintf(br->name, sizeof(br->name), "%s", fd.name);
@@ -129,7 +129,7 @@ bool dag_load(const char* repoRoot, CommitDAG* dag) {
     intptr_t handle = _findfirst(pattern, &fd);
     if (handle != -1) {
         do {
-            if ((fd.attrib & _A_SUBDIR) || strlen(fd.name) != 32) continue;
+            if ((fd.attrib & _A_SUBDIR) || strlen(fd.name) != 16) continue;
             CommitNode* node = (CommitNode*)calloc(1, sizeof(CommitNode));
             if (parse_commit_file(repoRoot, fd.name, node)) {
                 node->nextInPool = dag->headPool;
@@ -148,7 +148,7 @@ bool dag_load(const char* repoRoot, CommitDAG* dag) {
 }
 
 bool dag_create_commit(const char* repoRoot, const char* message,
-                       char outCommitId[33], char outTreeHash[33], Str* errMsg) {
+                       char outCommitId[17], char outTreeHash[17], Str* errMsg) {
     HashTable objTable;
     ht_init(&objTable, 1009);
     scan_objects_into_table(repoRoot, &objTable, NULL, NULL, NULL);
@@ -166,7 +166,7 @@ bool dag_create_commit(const char* repoRoot, const char* message,
         Str bytes;
         str_init(&bytes);
         if (read_entire_file(full, &bytes)) {
-            char blobHash[33];
+            char blobHash[17];
             if (object_write_blob(repoRoot, &objTable, bytes.data, bytes.len, blobHash, NULL)) {
                 tree_insert_file(root, rel, blobHash, bytes.len);
             }
@@ -189,7 +189,7 @@ bool dag_create_commit(const char* repoRoot, const char* message,
 
     // 3. 读取当前 HEAD 作为 parent1
     bool isBr = false;
-    char brName[64], headCid[33];
+    char brName[64], headCid[17];
     repo_get_head(repoRoot, &isBr, brName, headCid);
 
     // 4. 组装并写 Commit 对象
@@ -208,7 +208,7 @@ bool dag_create_commit(const char* repoRoot, const char* message,
     snprintf(buf, sizeof(buf), "msg %s\n", message ? message : "");
     str_append(&commitBody, buf);
 
-    compute_hash128(commitBody.data, commitBody.len, outCommitId);
+    compute_hash64(commitBody.data, commitBody.len, outCommitId);
 
     char objPath[512];
     snprintf(objPath, sizeof(objPath), "%s/.minigit/objects/%s", repoRoot, outCommitId);
@@ -245,7 +245,7 @@ bool dag_create_branch(const char* repoRoot, const char* branchName, Str* errMsg
     }
 
     bool isBr = false;
-    char curBr[64], headCid[33];
+    char curBr[64], headCid[17];
     repo_get_head(repoRoot, &isBr, curBr, headCid);
     if (headCid[0] == '\0') {
         if (errMsg) str_set(errMsg, "Cannot create branch before initial commit");

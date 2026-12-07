@@ -52,7 +52,7 @@ static void trim_line(char* s) {
     }
 }
 
-bool repo_read_branch(const char* repoRoot, const char* branchName, char outCommitId[33]) {
+bool repo_read_branch(const char* repoRoot, const char* branchName, char outCommitId[17]) {
     outCommitId[0] = '\0';
     char refPath[512];
     snprintf(refPath, sizeof(refPath), "%s/.minigit/refs/heads/%s", repoRoot, branchName);
@@ -65,7 +65,7 @@ bool repo_read_branch(const char* repoRoot, const char* branchName, char outComm
     char buf[64] = {0};
     snprintf(buf, sizeof(buf), "%s", content.data);
     trim_line(buf);
-    if (strlen(buf) == 32) {
+    if (strlen(buf) == 16) {
         snprintf(outCommitId, 33, "%s", buf);
     }
     str_free(&content);
@@ -80,7 +80,7 @@ bool repo_write_branch(const char* repoRoot, const char* branchName, const char*
     return write_entire_file(refPath, line, strlen(line));
 }
 
-bool repo_get_head(const char* repoRoot, bool* outIsBranch, char outBranchName[64], char outCommitId[33]) {
+bool repo_get_head(const char* repoRoot, bool* outIsBranch, char outBranchName[64], char outCommitId[17]) {
     *outIsBranch = false;
     outBranchName[0] = '\0';
     outCommitId[0] = '\0';
@@ -104,7 +104,7 @@ bool repo_get_head(const char* repoRoot, bool* outIsBranch, char outBranchName[6
         *outIsBranch = true;
         snprintf(outBranchName, 64, "%s", buf + strlen(prefix));
         repo_read_branch(repoRoot, outBranchName, outCommitId);
-    } else if (strlen(buf) == 32) {
+    } else if (strlen(buf) == 16) {
         *outIsBranch = false;
         snprintf(outCommitId, 33, "%s", buf);
     }
@@ -139,7 +139,7 @@ bool repo_load_commit_tree_map(const char* repoRoot, const char* commitId, HashT
         return false;
     }
 
-    char treeHash[33] = {0};
+    char treeHash[17] = {0};
     if (sscanf(raw.data, "tree %32s", treeHash) == 1) {
         TreeNode* root = tree_load_from_hash(repoRoot, treeHash);
         if (root) {
@@ -156,7 +156,7 @@ void repo_collect_status(const char* repoRoot, StatusItem** outItems, int* outCo
     *outCount = 0;
 
     bool isBr = false;
-    char brName[64], headCommit[33];
+    char brName[64], headCommit[17];
     repo_get_head(repoRoot, &isBr, brName, headCommit);
 
     HashTable headMap, workMap, allPaths;
@@ -177,8 +177,8 @@ void repo_collect_status(const char* repoRoot, StatusItem** outItems, int* outCo
         Str bytes;
         str_init(&bytes);
         if (read_entire_file(full, &bytes)) {
-            char h[33];
-            compute_hash128(bytes.data, bytes.len, h);
+            char h[17];
+            compute_hash64(bytes.data, bytes.len, h);
             ht_put(&workMap, rel, HASH_PATH_MAPPING, h, bytes.len, NULL);
         }
         str_free(&bytes);
@@ -226,7 +226,7 @@ void repo_collect_status(const char* repoRoot, StatusItem** outItems, int* outCo
 bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, const char* branchNameOrNull,
                           Str* errMsg) {
     bool isBr = false;
-    char curBranch[64], curCommit[33];
+    char curBranch[64], curCommit[17];
     repo_get_head(repoRoot, &isBr, curBranch, curCommit);
 
     HashTable curMap, targetMap;
@@ -245,8 +245,8 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
                 Str bytes;
                 str_init(&bytes);
                 if (read_entire_file(full, &bytes)) {
-                    char wHash[33];
-                    compute_hash128(bytes.data, bytes.len, wHash);
+                    char wHash[17];
+                    compute_hash64(bytes.data, bytes.len, wHash);
                     HashEntry* cE = ht_find(&curMap, tE->key);
                     bool dirty = (!cE && strcmp(wHash, tE->value) != 0) ||
                                  (cE && strcmp(wHash, cE->value) != 0 && strcmp(wHash, tE->value) != 0);
@@ -276,8 +276,8 @@ bool repo_checkout_commit(const char* repoRoot, const char* targetCommitId, cons
                 Str bytes;
                 str_init(&bytes);
                 if (read_entire_file(full, &bytes)) {
-                    char wHash[33];
-                    compute_hash128(bytes.data, bytes.len, wHash);
+                    char wHash[17];
+                    compute_hash64(bytes.data, bytes.len, wHash);
                     if (strcmp(wHash, cE->value) != 0) {
                         if (errMsg) {
                             str_set(errMsg, "Checkout aborted: local uncommitted changes would be overwritten in ");

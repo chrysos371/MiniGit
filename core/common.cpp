@@ -133,29 +133,19 @@ void strvec_push_n(StrVec* v, const char* buf, size_t n) {
 }
 
 // ============================================================
-// 双 64 位 FNV-1a 内容指纹（非加密，128 位输出 32 hex）
+// 64 位多项式内容指纹（非加密，输出 16 hex）
 // ============================================================
 
-uint64_t fnv1a_64_seed(const char* data, size_t len, uint64_t offsetBasis) {
-    const uint64_t prime = 1099511628211ULL;
-    uint64_t h = offsetBasis;
+void compute_hash64(const char* data, size_t len, char outHex[17]) {
+    unsigned long long h = 1469598103934665603ULL;
     for (size_t i = 0; i < len; ++i) {
-        h ^= (unsigned char)data[i];
-        h *= prime;
+        h = h * 31 + (unsigned char)data[i];
     }
-    return h;
-}
-
-void compute_hash128(const char* data, size_t len, char outHex[33]) {
-    uint64_t h1 = fnv1a_64_seed(data, len, 14695981039346656037ULL);
-    // 第二路采用不同初始偏移与轻微混洗避免简单对称碰撞
-    uint64_t h2 = fnv1a_64_seed(data, len, 0x9e3779b97f4a7c15ULL ^ (uint64_t)len);
     static const char hexDigits[] = "0123456789abcdef";
     for (int i = 0; i < 16; ++i) {
-        outHex[i] = hexDigits[(h1 >> ((15 - i) * 4)) & 0xF];
-        outHex[16 + i] = hexDigits[(h2 >> ((15 - i) * 4)) & 0xF];
+        outHex[i] = hexDigits[(h >> ((15 - i) * 4)) & 0xF];
     }
-    outHex[32] = '\0';
+    outHex[16] = '\0';
 }
 
 // ============================================================

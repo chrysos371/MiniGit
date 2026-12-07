@@ -12,8 +12,8 @@
  *   2. StrVec —— 手写动态字符串顺序表（严蔚敏第 2 章「线性表」的顺序存储）
  *               保存文件行列表、相对路径列表、冲突双方行等变长字符串集合。
  *
- *   3. 128 位内容指纹 —— 双 64 位 FNV-1a 拼接（第 9 章哈希思想）
- *               非加密哈希，输出 32 位十六进制串，用于内容寻址与去重。
+ *   3. 64 位内容指纹 —— 多项式哈希（第 9 章哈希思想）
+ *               非加密哈希，输出 16 位十六进制串，用于内容寻址与去重。
  *
  *   4. JSON 安全转义 + 文件/目录 I/O + 路径校验 —— 支撑内核通信与磁盘落盘。
  *
@@ -64,9 +64,8 @@ void strvec_free(StrVec* v);
 void strvec_push(StrVec* v, const char* cstr);
 void strvec_push_n(StrVec* v, const char* buf, size_t n);
 
-// -------------------- 128 位非加密内容指纹 (双 64 位 FNV-1a) --------------------
-uint64_t fnv1a_64_seed(const char* data, size_t len, uint64_t offsetBasis);
-void compute_hash128(const char* data, size_t len, char outHex[33]);
+// -------------------- 64 位非加密内容指纹（多项式哈希）--------------------
+void compute_hash64(const char* data, size_t len, char outHex[17]);
 
 // -------------------- JSON 安全转义与基础文件/目录 I/O --------------------
 void json_append_escaped(Str* out, const char* raw);

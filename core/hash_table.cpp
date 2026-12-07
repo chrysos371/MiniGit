@@ -3,7 +3,7 @@
  * hash_table.cpp —— 链地址法哈希表实现（模块总览见 hash_table.h 顶部注释）
  * ============================================================================
  * 实现要点：
- *   - ht_index：对 key 做 FNV-1a(64) 再对桶长取模定位桶下标；
+ *   - ht_index：对 key 做多项式哈希再对桶长取模定位桶下标；
  *   - ht_put：键已存在则原地覆盖 value/size/payload 并返回 false（不新增）；
  *             否则新节点头插法挂到桶链；
  *   - ht_remove：摘链并释放 key 与节点；payload 为外部对象指针，不在本层释放。
@@ -13,11 +13,12 @@
 #include "hash_table.h"
 
 /**
- * @brief 计算字符串键对应的桶下标（FNV-1a 模桶长）
+ * @brief 计算字符串键对应的桶下标（多项式哈希模桶长）
  */
 static int ht_index(const HashTable* ht, const char* key) {
-    uint64_t h = fnv1a_64_seed(key, strlen(key), 14695981039346656037ULL);
-    return (int)(h % (uint64_t)ht->bucketCount);
+    unsigned int h = 0;
+    while (*key) h = h * 31 + (unsigned char)*key++;
+    return (int)(h % (unsigned int)ht->bucketCount);
 }
 
 void ht_init(HashTable* ht, int bucketCount) {

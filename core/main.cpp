@@ -41,7 +41,7 @@ static const char* get_arg_after(int argc, char** argv, const char* flag) {
 
 static void append_inspect_json(const char* repoRoot, Str* out) {
     bool isBr = false;
-    char curBranch[64], headCid[33];
+    char curBranch[64], headCid[17];
     repo_get_head(repoRoot, &isBr, curBranch, headCid);
 
     CommitDAG dag;
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
                 str_free(&errMsg); str_free(&out);
                 return r;
             }
-            char cid[33], tid[33];
+            char cid[17], tid[17];
             if (!dag_create_commit(repoRoot, msg, cid, tid, &errMsg)) {
                 int r = print_error_json(errMsg.data);
                 str_free(&errMsg); str_free(&out);
@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
                 str_free(&errMsg); str_free(&out);
                 return r;
             }
-            char cid[33] = {0};
+            char cid[17] = {0};
             char brRefPath[512];
             snprintf(brRefPath, sizeof(brRefPath), "%s/.minigit/refs/heads/%s", repoRoot, target);
             if (path_exists(brRefPath)) {
@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
                     str_free(&errMsg); str_free(&out);
                     return r;
                 }
-            } else if (strlen(target) == 32) {
+            } else if (strlen(target) == 16) {
                 if (!repo_checkout_commit(repoRoot, target, NULL, &errMsg)) {
                     int r = print_error_json(errMsg.data);
                     str_free(&errMsg); str_free(&out);

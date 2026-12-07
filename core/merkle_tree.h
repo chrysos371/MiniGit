@@ -30,7 +30,7 @@
 struct TreeNode {
     char name[128];         // 文件名或目录名（纯 ASCII 且无空格）
     bool isDir;             // true=目录(Tree)，false=文件(Blob)
-    char hash[33];          // 32 位十六进制指纹 + '\0'
+    char hash[17];          // 32 位十六进制指纹 + '\0'
     size_t sizeVal;         // 文件字节大小（目录为 0）
     TreeNode* firstChild;   // 第一个孩子节点
     TreeNode* nextSibling;  // 下一个兄弟节点
@@ -48,7 +48,7 @@ void tree_insert_file(TreeNode* root, const char* relPath, const char* blobHash,
  * @brief 将 Blob 内容写入 .minigit/objects/（查重跳过已存在对象）
  */
 bool object_write_blob(const char* repoRoot, HashTable* objTable, const char* content, size_t len,
-                       char outHash[33], bool* outDedupHit);
+                       char outHash[17], bool* outDedupHit);
 
 /**
  * @brief 从 .minigit/objects/<blobHash> 精确读取 content_size 字节的 Blob 正文
