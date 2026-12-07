@@ -1,0 +1,11 @@
+# 编译产物
+*.exe
+*.obj
+*.o
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 演示/测试运行生成的数据
+demo_repo/

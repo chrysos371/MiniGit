@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniGit — 版本图与三方合并可视化沙盒</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>MiniGit</strong>
+      <span id="headBadge" class="badge">HEAD: 未初始化</span>
+    </div>
+
+    <div class="actions">
+      <button id="btnInit" class="btn secondary">Init 仓库</button>
+      <button id="btnAddAll" class="btn secondary">Stage All (add .)</button>
+
+      <div class="input-group">
+        <input id="commitMsg" type="text" placeholder="输入提交说明..." />
+        <button id="btnCommit" class="btn primary">Commit</button>
+      </div>
+
+      <div class="input-group">
+        <input id="newBranchName" type="text" placeholder="新分支名 (ASCII)" style="width:120px" />
+        <button id="btnNewBranch" class="btn secondary">建分支</button>
+      </div>
+
+      <div class="input-group">
+        <select id="branchSelect"></select>
+        <button id="btnCheckout" class="btn secondary">切换 Checkout</button>
+        <button id="btnMerge" class="btn accent">合并 Merge</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <main class="workspace-grid">
+    <!-- 左侧：文件树 + 编辑器 / Diff / 冲突解决 -->
+    <section class="left-pane">
+      <div class="panel file-tree-panel">
+        <div class="panel-header">
+          <span>工作区文件 (ASCII 路径)</span>
+          <div>
+            <button id="btnNewFile" class="btn-xs">+ 新建</button>
+            <button id="btnRefresh" class="btn-xs">刷新</button>
+          </div>
+        </div>
+        <ul id="fileList" class="file-list"></ul>
+      </div>
+
+      <div class="panel editor-panel">
+        <div class="panel-header">
+          <div class="tabs">
+            <button class="tab active" data-tab="editor">代码编辑 (<span id="curFileLabel">未选文件</span>)</button>
+            <button class="tab" data-tab="diff">行级 Diff (HEAD vs 工作区)</button>
+          </div>
+          <div>
+            <button id="btnSaveFile" class="btn-xs primary">保存</button>
+            <button id="btnStageFile" class="btn-xs">add 当前</button>
+            <button id="btnDeleteFile" class="btn-xs danger">删除</button>
+          </div>
+        </div>
+
+        <div id="tabEditor" class="tab-body">
+          <textarea id="codeEditor" spellcheck="false" placeholder="点击左侧文件开始编辑..."></textarea>
+        </div>
+
+        <div id="tabDiff" class="tab-body hidden">
+          <div id="diffViewer" class="diff-viewer"></div>
+        </div>
+      </div>
+
+      <!-- 合并冲突消解卡片 -->
+      <div id="conflictPanel" class="panel conflict-panel hidden">
+        <div class="panel-header warn">
+          <span>⚠️ 检测到三方合并冲突 (Merge Conflict)</span>
+          <button id="btnContinueMerge" class="btn-xs primary">完成合并 (merge --continue)</button>
+        </div>
+        <div id="conflictList" class="conflict-list"></div>
+      </div>
+    </section>
+
+    <!-- 右侧：Commit DAG SVG 泳道图 + 树快照透视 -->
+    <section class="right-pane">
+      <div class="panel dag-panel">
+        <div class="panel-header">
+          <span>Commit DAG 泳道分支图 (点击节点查看快照树与 Checkout)</span>
+          <span id="dagMeta" class="muted">0 commits</span>
+        </div>
+        <div id="dagContainer" class="dag-container">
+          <svg id="dagSvg"></svg>
+        </div>
+      </div>
+
+      <div class="panel inspector-panel">
+        <div class="panel-header">
+          <span>Merkle 快照树透视 (<span id="selectedCommitLabel">HEAD</span>)</span>
+          <button id="btnCheckoutSelected" class="btn-xs hidden">Checkout 此节点</button>
+        </div>
+        <div id="treeEntries" class="tree-entries"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="stats-bar">
+    <div class="stat-item">逻辑引用文件总数: <strong id="statLogical">0</strong></div>
+    <div class="stat-item">磁盘唯一 Blob 数: <strong id="statBlobs">0</strong></div>
+    <div class="stat-item">内容去重节省空间: <strong id="statDedup">0%</strong></div>
+    <div class="stat-item">哈希表桶数 / 碰撞次数: <strong id="statHash">1009 / 0</strong></div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
