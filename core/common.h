@@ -50,13 +50,11 @@ struct StrVec {
 // -------------------- 动态串基本操作 --------------------
 void str_init(Str* s);
 void str_free(Str* s);
-bool str_reserve(Str* s, size_t needCap);
 void str_set(Str* s, const char* cstr);
 void str_set_n(Str* s, const char* buf, size_t n);
 void str_append(Str* s, const char* cstr);
 void str_append_n(Str* s, const char* buf, size_t n);
 void str_append_char(Str* s, char ch);
-bool str_equals(const Str* a, const char* b);
 
 // -------------------- 字符串顺序表基本操作 --------------------
 void strvec_init(StrVec* v);
@@ -75,7 +73,6 @@ bool ensure_dir_recursive(const char* dirPath);
 bool read_entire_file(const char* path, Str* outBytes);
 bool write_entire_file(const char* path, const char* data, size_t len);
 bool remove_file_path(const char* path);
-void normalize_rel_path(const char* input, char* outBuf, size_t outCap);
 bool is_valid_ascii_rel_path(const char* path);
 void collect_workspace_files(const char* rootDir, const char* relPrefix, StrVec* outPaths);
 

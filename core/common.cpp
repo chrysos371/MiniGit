@@ -41,7 +41,7 @@ void str_free(Str* s) {
     s->cap = 0;
 }
 
-bool str_reserve(Str* s, size_t needCap) {
+static bool str_reserve(Str* s, size_t needCap) {
     if (s->data && needCap <= s->cap) return true;
     size_t newCap = s->cap ? s->cap : 32;
     while (newCap < needCap) {
@@ -85,11 +85,6 @@ void str_append_char(Str* s, char ch) {
     if (!str_reserve(s, s->len + 2)) return;
     s->data[s->len++] = ch;
     s->data[s->len] = '\0';
-}
-
-bool str_equals(const Str* a, const char* b) {
-    if (!a || !a->data || !b) return false;
-    return strcmp(a->data, b) == 0;
 }
 
 // ============================================================
@@ -265,23 +260,6 @@ bool write_entire_file(const char* path, const char* data, size_t len) {
 bool remove_file_path(const char* path) {
     if (!path_exists(path)) return true;
     return remove(path) == 0;
-}
-
-void normalize_rel_path(const char* input, char* outBuf, size_t outCap) {
-    size_t j = 0;
-    size_t i = 0;
-    if (input[0] == '.' && (input[1] == '/' || input[1] == '\\')) {
-        i = 2;
-    }
-    for (; input[i] != '\0' && j + 1 < outCap; ++i) {
-        char c = input[i];
-        if (c == '\\') c = '/';
-        // 合并重复斜杠
-        if (c == '/' && j > 0 && outBuf[j - 1] == '/') continue;
-        outBuf[j++] = c;
-    }
-    if (j > 0 && outBuf[j - 1] == '/') j--;
-    outBuf[j] = '\0';
 }
 
 bool is_valid_ascii_rel_path(const char* path) {
